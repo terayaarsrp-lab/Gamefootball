@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Penalty Kick Master</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background: linear-gradient(to bottom, #7cd1ef, #27ae60);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        #game-stage {
+            width: 100vw;
+            height: 100vh;
+            position: relative;
+            background: linear-gradient(to bottom, #87CEEB 0%, #bae1ff 40%, #5ba85a 40%, #2e7d32 100%);
+            display: flex;
+            justify-content: center;
+            align-items: flex-end;
+        }
+        /* Top Scoreboard UI */
+        #ui-bar {
+            position: absolute;
+            top: 20px;
+            width: 90%;
+            max-width: 600px;
+            background: rgba(0, 0, 0, 0.6);
+            border-radius: 15px;
+            padding: 12px 25px;
+            display: flex;
+            justify-content: space-between;
+            color: white;
+            font-size: 20px;
+            font-weight: bold;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+            backdrop-filter: blur(4px);
+            border: 2px solid rgba(255,255,255,0.1);
+            z-index: 10;
+        }
+        .ui-item span {
+            color: #f1c40f;
+            font-size: 24px;
+        }
+        /* Goal Post Area */
+        #goal-net {
+            position: absolute;
+            top: 22%;
+            width: 85%;
+            max-width: 700px;
+            height: 220px;
+            border: 8px solid #ffffff;
+            border-bottom: none;
+            background-image: 
+                linear-gradient(rgba(255,255,255,0.3) 2px, transparent 2px),
+                linear-gradient(90deg, rgba(255,255,255,0.3) 2px, transparent 2px);
+            background-size: 20px 20px;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.15);
+        }
+        /* Goalkeeper styling using your image */
+        #goalkeeper {
+            position: absolute;
+            top: 24%;
+            width: 150px;
+            height: 110px;
+            background: url('https://i.ibb.co/6R7x7f8d/1001418025.jpg') no-repeat center center;
+            background-size: contain;
+            transition: left 0.1s linear;
+            z-index: 5;
+        }
+        /* Football styling using your image */
+        #football {
+            width: 75px;
+            height: 75px;
+            background: url('https://i.ibb.co/VWVwby0m/1001418026.png') no-repeat center center;
+            background-size: contain;
+            position: absolute;
+            bottom: 80px;
+            left: calc(50% - 37.5px);
+            cursor: grab;
+            z-index: 6;
+            filter: drop-shadow(0 10px 5px rgba(0,0,0,0.4));
+        }
+        #football:active {
+            cursor: grabbing;
+        }
+        /* Screen Overlays (Start/Game Over) */
+        .screen {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.85);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            z-index: 100;
+        }
+        .screen h1 {
+            font-size: 45px;
+            margin-bottom: 10px;
+            color: #2ecc71;
+            text-shadow: 0 4px 10px rgba(0,0,0,0.5);
+        }
+        .screen p {
+            font-size: 20px;
+            margin-bottom: 30px;
+            color: #bdc3c7;
+        }
+        .btn {
+            padding: 15px 40px;
+            font-size: 22px;
+            font-weight: bold;
+            color: white;
+            background: #2ecc71;
+            border: none;
+            border-radius: 30px;
+            cursor: pointer;
+            box-shadow: 0 5px 15px rgba(46, 204, 113, 0.4);
+            transition: transform 0.2s, background 0.2s;
+        }
+        .btn:hover {
+            background: #27ae60;
+            transform: scale(1.05);
+        }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+    <div id="game-stage">
+        <div id="ui-bar">
+            <div class="ui-item">Score: <span id="score-val">0</span></div>
+            <div class="ui-item">Time: <span id="timer-val">60</span>s</div>
+            <div class="ui-item">Misses: <span id="miss-val">0</span>/4</div>
+        </div>
+
+        <div id="goal-net"></div>
+        <div id="goalkeeper"></div>
+        <div id="football"></div>
+
+        <div id="start-screen" class="screen">
+            <h1>Penalty Kick Master</h1>
+            <p>Swipe/Drag the ball to shoot. Beat the keeper!</p>
+            <button class="btn" onclick="startGame()">Play Game</button>
+        </div>
+
+        <div id="gameover-screen" class="screen hidden">
+            <h1 id="over-title">Game Over</h1>
+            <p id="final-score-text">Your Final Score: 0</p>
+            <button class="btn" onclick="resetGame()">Restart</button>
+        </div>
+    </div>
+
+<script>
+    const ball = document.getElementById('football');
+    const keeper = document.getElementById('goalkeeper');
+    const stage = document.getElementById('game-stage');
+    
+    // UI Elements
+    const scoreVal = document.getElementById('score-val');
+    const timerVal = document.getElementById('timer-val');
+    const missVal = document.getElementById('miss-val');
+    const startScreen = document.getElementById('start-screen');
+    const gameoverScreen = document.getElementById('gameover-screen');
+    const overTitle = document.getElementById('over-title');
+    const finalScoreText = document.getElementById('final-score-text');
+
+    // Game Variables
+    let score = 0;
+    let timer = 60;
+    let misses = 0;
+    let gameActive = false;
+    let keeperSpeed = 3; // Base difficulty speed
+    let keeperDirection = 1; 
+    let gameInterval, keeperInterval;
+
+    // Ball physics variables
+    let startX, startY, isDragging = false;
+    const initialBallBottom = 80;
+    const initialBallLeftPercent = 50;
+
+    // Center keeper initially
+    function positionKeeperCenter() {
+        keeper.style.left = `calc(50% - 75px)`;
+    }
+    positionKeeperCenter();
+
+    // Start Game
+    function startGame() {
+        startScreen.classList.add('hidden');
+        gameoverScreen.classList.add('hidden');
+        score = 0;
+        timer = 60;
+        misses = 0;
+        keeperSpeed = 3;
+        gameActive = true;
+        
+        scoreVal.innerText = score;
+        timerVal.innerText = timer;
+        missVal.innerText = misses;
+        
+        resetBall();
+        
+        // Loops
+        gameInterval = setInterval(updateTimer, 1000);
+        keeperInterval = setInterval(moveKeeper, 16); // ~60fps smooth movement
+    }
+
+    // AI Keeper Movement
+    function moveKeeper() {
+        if (!gameActive) return;
+        let stageWidth = stage.clientWidth;
+        let goalWidth = document.getElementById('goal-net').clientWidth;
+        let minLeft = (stageWidth - goalWidth) / 2;
+        let maxLeft = minLeft + goalWidth - 150;
+
+        let currentLeft = keeper.offsetLeft;
+        let nextLeft = currentLeft + (keeperSpeed * keeperDirection);
+
+        if (nextLeft <= minLeft || nextLeft >= maxLeft) {
+            keeperDirection *= -1; // Reverse direction
+        }
+        keeper.style.left = nextLeft + 'px';
+    }
+
+    // Timer countdown
+    function updateTimer() {
+        timer--;
+        timerVal.innerText = timer;
+        if (timer <= 0) {
+            endGame("Time's Up!");
+        }
+    }
+
+    // Drag/Flick Touch & Mouse Controls for Smooth Throw
+    ball.addEventListener('mousedown', dragStart);
+    ball.addEventListener('touchstart', dragStart, {passive: true});
+
+    window.addEventListener('mousemove', dragMove);
+    window.addEventListener('touchmove', dragMove, {passive: false});
+
+    window.addEventListener('mouseup', dragEnd);
+    window.addEventListener('touchend', dragEnd);
+
+    function dragStart(e) {
+        if (!gameActive || ball.style.transition !== "") return;
+        isDragging = true;
+        let pageX = e.type === 'touchstart' ? e.touches[0].pageX : e.pageX;
+        let pageY = e.type === 'touchstart' ? e.touches[0].pageY : e.pageY;
+        startX = pageX;
+        startY = pageY;
+    }
+
+    function dragMove(e) {
+        if (!isDragging) return;
+        // Optional tracking logic can go here if visual drag tracing is needed
+    }
+
+    function dragEnd(e) {
+        if (!isDragging) return;
+        isDragging = false;
+
+        let pageX = e.type === 'touchend' ? e.changedTouches[0].pageX : e.pageX;
+        let pageY = e.type === 'touchend' ? e.changedTouches[0].pageY : e.pageY;
+
+        let diffX = pageX - startX;
+        let diffY = startY - pageY; // Positive means upward swipe
+
+        // Ensure flick is strong enough
+        if (diffY > 50) {
+            shootBall(diffX, diffY);
+        }
+    }
+
+    function shootBall(targetX, targetY) {
+        ball.style.transition = "all 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94)";
+        
+        // Multipliers for trajectory feeling natural
+        let finalX = targetX * 1.5;
+        let finalY = targetY * 1.8;
+
+        // Limiting shot range
+        if(finalY > 450) finalY = 450;
+
+        ball.style.transform = `translate(${finalX}px, -${finalY}px) scale(0.4)`;
+        
+        // Collision Detection after kick finishes
+        setTimeout(() => {
+            checkCollision();
+        }, 400);
+    }
+
+    function checkCollision() {
+        if (!gameActive) return;
+
+        let ballRect = ball.getBoundingClientRect();
+        let keeperRect = keeper.getBoundingClientRect();
+        let netRect = document.getElementById('goal-net').getBoundingClientRect();
+
+        // Check if ball went inside the Goalpost bounds
+        let insideGoal = (
+            ballRect.left >= netRect.left &&
+            ballRect.right <= netRect.right &&
+            ballRect.top >= netRect.top &&
+            ballRect.bottom <= netRect.bottom + 50
+        );
+
+        // Check if keeper blocked it
+        let blocked = !(
+            ballRect.right < keeperRect.left || 
+            ballRect.left > keeperRect.right || 
+            ballRect.bottom < keeperRect.top || 
+            ballRect.top > keeperRect.bottom
+        );
+
+        if (insideGoal && !blocked) {
+            // GOAL!
+            score += 10;
+            scoreVal.innerText = score;
+            // Level Hardening system on every goal scored
+            keeperSpeed += 0.6; 
+        } else {
+            // MISS / SAVED
+            misses++;
+            missVal.innerText = misses;
+            if (misses >= 4) {
+                endGame("Game Over!");
+                return;
+            }
+        }
+        
+        setTimeout(resetBall, 600);
+    }
+
+    function resetBall() {
+        ball.style.transition = "none";
+        ball.style.transform = "none";
+        ball.style.bottom = initialBallBottom + "px";
+        ball.style.left = `calc(${initialBallLeftPercent}% - 37.5px)`;
+    }
+
+    function endGame(title) {
+        gameActive = false;
+        clearInterval(gameInterval);
+        clearInterval(keeperInterval);
+        
+        overTitle.innerText = title;
+        finalScoreText.innerText = "Your Final Score: " + score;
+        gameoverScreen.classList.remove('hidden');
+    }
+
+    function resetGame() {
+        startGame();
+    }
+</script>
+</body>
+</html>
